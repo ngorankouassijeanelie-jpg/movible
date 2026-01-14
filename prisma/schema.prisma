@@ -1,0 +1,138 @@
+// MOVIBLE Database Schema - Leasing Equipment Platform
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Products - Equipment inventory held by MOVIBLE
+model Product {
+  id          String   @id @default(cuid())
+  name        String   // "Réfrigérateur Nasco – 300 L – Argent"
+  brand       String   // Samsung, LG, Nasco, Hisense, Bosch, Whirlpool
+  category    String   // Maison, Bureau, Pro
+  condition   String   // Neuf, Reconditionné
+  color       String   // Blanc, Noir, Gris, Argent, Anthracite
+  price       Int      // Price in CFA francs
+  imageUrl    String?
+  description String?
+  stock       Int      @default(0)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  simulations Simulation[]
+}
+
+// Simulation requests - Customer lease calculations
+model Simulation {
+  id                String   @id @default(cuid())
+  productId         String
+  product           Product  @relation(fields: [productId], references: [id])
+  duration          Int      // 12, 24, 36, 48 months
+  downPayment       Int      // Acompte in CFA
+  annualRate        Float    // Annual interest rate
+  residualValue     Int      // Calculated value
+  monthlyPayment    Int      // Calculated monthly payment
+  financedCapital   Int      // Price - DownPayment - ResidualValue
+  status            String   @default("draft") // draft, submitted
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  customerRequest   CustomerRequest?
+}
+
+// Customer requests - When customer submits their info
+model CustomerRequest {
+  id                String   @id @default(cuid())
+  simulationId      String   @unique
+  simulation        Simulation @relation(fields: [simulationId], references: [id])
+
+  // Customer personal info
+  firstName         String
+  lastName          String
+  email             String?
+  phone             String   // Wave phone number
+
+  // Address
+  address           String
+  city              String   @default("Abidjan")
+  neighborhood      String?
+
+  // Identification
+  idType            String?  // CNI, Passport, Carte consulaire
+  idNumber          String?
+
+  // Professional info
+  occupation        String?
+  monthlyIncome     Int?     // In CFA
+
+  // Wave payment method
+  waveMethod        String   // "wave_mobile_money" or "wave_card"
+
+  status            String   @default("pending") // pending, under_review, approved, rejected
+  notes             String?
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  contract          Contract?
+}
+
+// Lease contracts - Approved and signed contracts
+model Contract {
+  id                String   @id @default(cuid())
+  requestId         String   @unique
+  request           CustomerRequest @relation(fields: [requestId], references: [id])
+
+  contractNumber    String   @unique
+  startDate         DateTime
+  endDate           DateTime
+  monthlyPayment    Int
+  totalAmount       Int
+
+  status            String   // active, completed, terminated, repossessed
+
+  // Payment tracking
+  nextPaymentDate   DateTime
+  paidInstallments  Int      @default(0)
+  totalInstallments  Int
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  payments          Payment[]
+}
+
+// Payment records
+model Payment {
+  id                String   @id @default(cuid())
+  contractId        String
+  contract          Contract @relation(fields: [contractId], references: [id])
+
+  amount            Int
+  paymentDate       DateTime?
+  dueDate           DateTime
+
+  method            String   // wave_mobile_money, wave_card
+  reference         String?  // Wave transaction reference
+
+  status            String   // pending, paid, late, failed
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+// Admin activity log
+model ActivityLog {
+  id                String   @id @default(cuid())
+  adminId           String?
+  action            String   // create, update, delete, approve, reject
+  entity            String   // product, request, contract, payment
+  entityId          String?
+  details           String?
+  ipAddress         String?
+  userAgent         String?
+
+  createdAt         DateTime @default(now())
+}
